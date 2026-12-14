@@ -1,0 +1,4 @@
+# Your own events, one per row. See "Adding your own events" in the README.
+# zone = TLC LocationID (Madison Square Garden is 186); leave blank for a citywide event.
+# Hours are 0-23 local time. Use real published schedules, then rerun scripts/prepare_data.py.
+date,name,zone,start_hour,end_hour

@@ -1,0 +1,11 @@
+pandas>=2.1
+numpy
+matplotlib
+scikit-learn>=1.4
+duckdb
+pyarrow
+jupyter
+streamlit>=1.68   # the app uses st.echarts_chart, URL-bound filters and alt text
+plotly>=5.24
+geopandas
+joblib

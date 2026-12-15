@@ -1,4 +1,4 @@
-"""Step 2: train the final models, forecast the test period, and write reports/results.md.
+"""Step 3: train the final models, forecast the test period, and write reports/results.md.
 
     python scripts/train.py
 
@@ -98,8 +98,8 @@ def main():
                       f"| Quantile models as trained | {raw['coverage']:.1%} | {busy_raw:.1%} | {raw['avg_width']:.1f} |\n"
                       f"| **Calibrated** (used everywhere) | **{interval['coverage']:.1%}** | **{busy_cov:.1%}** | "
                       f"{interval['avg_width']:.1f} |\n\n"
-                      f"Busy zone-hours carry {busy_share:.0%} of trips. In near-empty ones the actual count is "
-                      "usually 0 and any sensible range includes 0, so their coverage stays above the target.\n\n"
+                      f"Busy zone-hours carry {busy_share:.0%} of trips. Coverage by demand level, and how often the actual "
+                      "value falls below or above the range, is in reports/diagnostics.md.\n\n"
                       "The quantile models' ranges were too wide, so each range is scaled around the "
                       "forecast by a factor that depends on the forecast level, fit on the backtest months "
                       "(Oct 2023-Jan 2024), not on this test period. Factors: "
@@ -145,7 +145,7 @@ def main():
     print(overall.to_string(float_format=lambda x: f"{x:.3f}"))
     print(f"Forecast range coverage: {interval['coverage']:.1%} overall, {busy_cov:.1%} in busy zone-hours "
           f"(target {nominal:.0%})")
-    print(f"Done in {(time.time() - t0) / 60:.1f} min. Next: python -m streamlit run app.py")
+    print(f"Done in {(time.time() - t0) / 60:.1f} min. Next: python scripts/diagnostics.py, or python -m streamlit run app.py")
 
 
 if __name__ == "__main__":

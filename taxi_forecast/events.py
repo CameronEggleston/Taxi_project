@@ -15,12 +15,12 @@ SUNDAY = 6
 
 def _nth_weekday(year, month, weekday, n):
     first = pd.Timestamp(year=year, month=month, day=1)
-    return first + pd.Timedelta(days=(weekday - first.dayofweek) % 7 + 7 * (n - 1))
+    return first + pd.Timedelta(days=(weekday - first.day_of_week) % 7 + 7 * (n - 1))
 
 
 def _last_weekday(year, month, weekday):
     last = pd.Timestamp(year=year, month=month, day=1) + pd.offsets.MonthEnd(0)
-    return last - pd.Timedelta(days=(last.dayofweek - weekday) % 7)
+    return last - pd.Timedelta(days=(last.day_of_week - weekday) % 7)
 
 
 def recurring_events(years):
@@ -30,7 +30,7 @@ def recurring_events(years):
         events["marathon"].append(_nth_weekday(y, 11, SUNDAY, 1))            # first Sunday of November
         events["pride_march"].append(_last_weekday(y, 6, SUNDAY))            # last Sunday of June
         st_pat = pd.Timestamp(year=y, month=3, day=17)                       # moved to Saturday if the 17th is a Sunday
-        events["st_patricks_parade"].append(st_pat - pd.Timedelta(days=1) if st_pat.dayofweek == SUNDAY else st_pat)
+        events["st_patricks_parade"].append(st_pat - pd.Timedelta(days=1) if st_pat.day_of_week == SUNDAY else st_pat)
         events["halloween_parade"].append(pd.Timestamp(year=y, month=10, day=31))
     return events
 

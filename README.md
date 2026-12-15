@@ -4,7 +4,7 @@
 
 A fleet operator could use a forecast like this to position drivers before demand appears instead of reacting after customers are already waiting. This project builds that forecast from 15 months of public trip records (46.9 million trips), tests whether weather and event data improve it, gives a range rather than a single number, and checks that the results hold up across several months.
 
-> 📊 **Results:** [`reports/results.md`](reports/results.md) · [`reports/ablation.md`](reports/ablation.md) · [`reports/backtest.md`](reports/backtest.md) · [`reports/data_quality.md`](reports/data_quality.md)
+> 📊 **Results:** [`reports/results.md`](reports/results.md) · [`reports/diagnostics.md`](reports/diagnostics.md) · [`reports/ablation.md`](reports/ablation.md) · [`reports/backtest.md`](reports/backtest.md) · [`reports/data_quality.md`](reports/data_quality.md)
 > These reports are regenerated each time you run the pipeline.
 
 ▶ **Try it:** an [interactive version of the forecast](https://cameroneggleston.github.io/projects/taxi/) runs in the browser, no install needed.
@@ -17,7 +17,7 @@ A fleet operator could use a forecast like this to position drivers before deman
 |---|---|
 | [NYC TLC trip records](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page) | Every yellow and green taxi trip (optionally Uber/Lyft), one Parquet file per month |
 | [TLC taxi zones](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page) | The 263 pickup zones: names, boroughs and map shapes |
-| [Open-Meteo](https://open-meteo.com/) | Hourly Central Park weather: both what was **forecast** at the time and what **actually** happened |
+| [Open-Meteo](https://open-meteo.com/) | Hourly Central Park weather: an archived **forecast** and what **actually** happened |
 | Rules in [`events.py`](taxi_forecast/events.py) + [`events_custom.csv`](events_custom.csv) | NYC Marathon, Pride March, St. Patrick's and Halloween parades, plus optional venue events listed in the CSV |
 
 Holidays are deliberately left out of this analysis (see [Limitations](#limitations)).
@@ -41,12 +41,12 @@ After cleaning, **46.0 million trips** remained. Two issues mattered more than t
 
 ## Approach
 
-**Forecast setup.** Each evening, forecast every zone for every hour of the next day. So every feature must be known by the end of the previous day:
+**Forecast setup.** At midnight, forecast every zone for every hour of the day that is starting. So every feature must be known by the end of the previous day (the last hours of that day feed the "same hour yesterday" lag, so the forecast can't be made earlier in the evening without dropping them):
 
 - demand lags of at least 24 hours (same hour yesterday, same hour last week, 4-week average for that hour, …)
 - calendar (hour, day of week) and zone/borough. A `month` feature was tested and dropped: with only about a year of history it memorized 2023's month-by-month pattern, and the backtest was better without it in every month
 - scheduled events
-- the weather **forecast**, not the actual weather
+- an archived weather **forecast**, not the actual weather (the archive is somewhat better than a true day-ahead forecast; see [Limitations](#limitations))
 
 Using shorter lags or actual weather would make test scores look better while being impossible in production. That's data leakage, and avoiding it was the main design constraint.
 
@@ -57,7 +57,7 @@ Using shorter lags or actual weather would make test scores look better while be
 - Metrics: MAE, RMSE and **WAPE** (total absolute error ÷ total trips), the easiest to explain: "the forecast is off by X% of trips."
 - **Ablation** ([notebook 02](notebooks/02_weather_and_events.ipynb)): retrain with and without each feature group to measure what weather and events actually add, separately on stormy days.
 - **Rolling backtest**: retrain before each of Oct 2023–Jan 2024 and forecast that month, to show the results aren't a lucky test period. The two feature changes described under [What changed the results most](#what-changed-the-results-most) were judged on these months (`python scripts/backtest.py --drop <feature>`), not on the test period. The ablation above is the exception: it is reported on the test period, after the feature set was fixed, and it wasn't used to change the model.
-- **No look-ahead anywhere:** besides the features, the missing-data check uses only past weeks, and the set of zones is picked from data before the first backtest month.
+- **No look-ahead in the features:** every lag is at least 24 hours old, which a test checks ([`tests/test_pipeline.py`](tests/test_pipeline.py)), and the set of zones is picked from data before the first backtest month. The missing-data check compares each day with past weeks only; a day next to a flagged day gets a looser cutoff, which does look one day ahead, but no flagged day falls in the backtest or test months.
 
 ### A modeling decision worth explaining
 
@@ -86,8 +86,8 @@ Gradient boosting cut error by about **7%** relative to the best baseline. These
 | Month | Same hour last week | 4-week average | **Gradient boosting** |
 |---|---:|---:|---:|
 | Oct 2023 | 18.6% | 16.5% | **15.6%** |
-| Nov 2023 | 26.2% | 20.8% | **18.7%** |
-| Dec 2023 | 30.3% | 28.9% | **21.8%** |
+| Nov 2023 | 26.2% | 20.8% | **18.6%** |
+| Dec 2023 | 30.3% | 28.9% | **21.7%** |
 | Jan 2024 | 27.3% | 28.3% | **23.3%** |
 | **Average** | 25.6% | 23.6% | **19.8%** |
 
@@ -95,10 +95,19 @@ Gradient boosting beat both baselines in **all 4 months**, cutting error by abou
 
 **Final test** (Feb–Mar 2024, untouched until the end; [details](reports/results.md)): WAPE **18.0%** vs 18.4% for the 4-week average and 21.7% for same hour last week. A small gain (2%), and consistent with the backtest: Feb–Mar 2024 is a calm stretch where "copy the last four weeks" is hard to beat.
 
-- **Weather did not help.** In the [ablation](reports/ablation.md), stormy-day WAPE was 21.6% without weather features, 22.2% with the weather forecast and 21.6% with actual weather, against 21.8% for the 4-week average. Across all test days the weather features cost about 0.2 points (17.8% → 18.0%). The worst day was the Feb 13 snowstorm: 99,700 trips forecast, 67,900 actual. The likely reason: the winter of 2022–23 was one of NYC's least snowy on record, so the training data has almost no snow days to learn from.
+- **Weather did not help.** In the [ablation](reports/ablation.md), stormy-day WAPE was 21.6% without weather features, 22.4% with the weather forecast and 21.6% with actual weather, against 21.8% for the 4-week average. Across all test days the weather features cost about 0.2 points (17.8% → 18.0%). The worst day was the Feb 13 snowstorm: 101,400 trips forecast, 67,900 actual. The likely reason: the winter of 2022–23 was one of NYC's least snowy on record, so the training data has almost no snow days to learn from.
 - **Events can't be judged yet.** The test period has a single event day (the St. Patrick's Day parade), which is too little to conclude anything, and overall WAPE moves by 0.1 point with event features.
-- **Forecast range:** after calibration, 81.9% of actual values fall inside the "80%" range across all zone-hours. In busy zone-hours (forecast of 20+ pickups, 93% of trips) it is 85.9%, barely changed from 86.1% before calibration, so the range is still somewhat too wide where most trips are.
+- **Forecast range:** after calibration, 81.6% of actual values fall inside the "80%" range across all zone-hours, but that figure is carried by empty zone-hours: 63% of the ranges are 0 to 0. Where there were pickups, 66% of actual values fall inside and nearly all the misses are above the range (32% above, 1% below). The range should be read as too low on the upside, not as a balanced 80% band.
 - **Holidays** (deliberately excluded) are visible: the backtest's worst days are Christmas and Thanksgiving, forecast roughly double what happened, and the test period's second-worst day is Presidents' Day.
+
+### Checks behind the headline numbers
+
+[`reports/diagnostics.md`](reports/diagnostics.md) (from `scripts/diagnostics.py`) tests the claims above:
+
+- **The test-period gain is within noise.** Resampling whole days, the model's WAPE is 0.40 points below the 4-week average on the final test, with a 95% interval of −0.84 to +0.05. The model was better on 39 of 60 days. In the backtest the gap is 3.8 points (interval −5.0 to −2.8), but those months were also used for feature decisions.
+- **The model only wins where the trips are.** It beats the 4-week average in Manhattan (16.3% vs 16.6%) and Queens (24.5% vs 25.6%), which carry 98.5% of pickups. In Brooklyn, the Bronx, Staten Island and at Newark Airport it is worse than the 4-week average, and in the last three worse than forecasting zero. "All 260 zones" describes coverage, not where the model adds value.
+- **Much of the holiday-month gain is a level adjustment.** Scaling the 4-week average by how yesterday's citywide total compared with its own average gets December to 21.8%, next to the model's 21.7%. That simple rule averages 20.8% over the backtest (model 19.8%) but does worse than the plain average in the calm test period (19.3% vs 18.4%). A ridge regression on the same lags scores 22.3% in the backtest and 19.3% on the test.
+- **Holiday flags would help a little.** Adding three flags (US federal holiday, day before, day after) as an experiment moves the backtest average from 19.8% to 19.4% and the test from 18.0% to 17.8%. The shipped model doesn't use them.
 
 ### What changed the results most
 
@@ -119,14 +128,14 @@ A simple rule, "expect what happened at this hour on average over the last four 
 python -m streamlit run app.py
 ```
 
-Pick a day in the test period and see the forecast the model would have made the evening before, on a map of NYC zones next to what actually happened. You can switch to a single hour, color the zones by forecast, actual or error, and filter boroughs. Click a zone on the map to see its hourly forecast with its 80% range. The filters are saved in the page's URL, so you can share a link to any view.
+Pick a day in the test period and see the forecast the model would have made the night before, on a map of NYC zones next to what actually happened. You can switch to a single hour, color the zones by forecast, actual or error, and filter boroughs. Click a zone on the map to see its hourly forecast with its 80% range. The filters are saved in the page's URL, so you can share a link to any view.
 
 TLC publishes trip data about two months late, so there's no "yesterday" to forecast a live "tomorrow" from. The app replays the test period instead.
 
 ## How to run it
 
 ```bash
-pip install -r requirements.txt
+pip install -r requirements.txt             # versions are pinned; tested on Python 3.13
 ```
 
 ```bash
@@ -139,6 +148,14 @@ python scripts/backtest.py --with-interval  # rolling backtest, reports/backtest
 
 ```bash
 python scripts/train.py                     # final models, test-period forecasts, reports/results.md
+```
+
+```bash
+python scripts/diagnostics.py               # optional: noise check, range breakdown, stronger baselines (retrains several times)
+```
+
+```bash
+python -m pytest                            # tests for the lag features, missing-data detection and range calibration
 ```
 
 Run the backtest first: `train.py` uses its out-of-sample forecasts to calibrate the forecast range.
@@ -180,7 +197,9 @@ date,name,zone,start_hour,end_hour
 ├── scripts/
 │   ├── prepare_data.py            download → quality checks → feature table
 │   ├── train.py                   final models + test-period forecasts
-│   └── backtest.py                rolling backtest
+│   ├── backtest.py                rolling backtest
+│   └── diagnostics.py             checks behind the headline numbers
+├── tests/                         tests for lags, missing-data detection, range calibration
 └── taxi_forecast/                 reusable code
     ├── config.py                  all settings
     ├── data.py                    downloads + DuckDB aggregation + missing-data detection
@@ -193,7 +212,7 @@ date,name,zone,start_hour,end_hour
 
 ## Limitations
 
-- **No holidays.** Holiday effects are deliberately excluded from this analysis, so expect larger errors around Thanksgiving, the late-December weeks and other holidays. Adding them back is the most obvious next step.
+- **No holidays.** Holiday effects are deliberately excluded from this analysis, so expect larger errors around Thanksgiving, the late-December weeks and other holidays. In an experiment, three simple holiday flags improved the backtest average from 19.8% to 19.4% ([diagnostics](reports/diagnostics.md)); a model that knows which holiday it is would likely do better.
 - **Weather is for one point.** All zones use Central Park weather. Weather differs across the city, especially at the airports.
 - **Weather forecasts are approximate.** The historical forecast archive is stitched from recent model runs, so it's somewhat more accurate than a true 24-hour-ahead forecast. Real-world gains from weather may be a little smaller than measured here.
 - **Events are partial.** Only rule-based events and whatever you add to `events_custom.csv` are included. Sports, concerts and conventions have large local effects that a full event feed would capture.

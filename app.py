@@ -6,7 +6,7 @@ Run scripts/prepare_data.py and scripts/train.py first.
 
 TLC publishes trip data about two months late, so there's no "yesterday" to forecast a
 live "tomorrow" from. Instead the app replays the test period: pick a day, and you see
-the forecast the model would have made the evening before, next to what actually happened.
+the forecast the model would have made the night before, next to what actually happened.
 """
 import json
 
@@ -75,7 +75,7 @@ if boroughs:
 
 # ---- Header ------------------------------------------------------------------
 st.title("NYC taxi demand: day-ahead forecast", anchor=False)
-st.caption("Each forecast uses only what was known the evening before: demand up to that day, the "
+st.caption("Each forecast uses only what was known by midnight the night before: demand up to that day, the "
            "calendar, scheduled events, and the weather *forecast*. TLC publishes trips about two "
            "months late, so this replays the test period rather than predicting a live tomorrow.")
 if day_df["is_outage"].any():

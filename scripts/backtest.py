@@ -1,4 +1,4 @@
-"""Step 3: rolling backtest to check the results hold up across several months.
+"""Step 2: rolling backtest to check the results hold up across several months.
 
     python scripts/backtest.py                  # point forecasts only (faster)
     python scripts/backtest.py --with-interval  # also checks forecast-range coverage each month

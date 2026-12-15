@@ -97,7 +97,7 @@ def main():
                                                   index=True)),
     ]
     reports.write_report(config.REPORTS_DIR / "data_quality.md", "Data quality", sections)
-    print(f"Done in {(time.time() - t0) / 60:.1f} min. Next: python scripts/train.py")
+    print(f"Done in {(time.time() - t0) / 60:.1f} min. Next: python scripts/backtest.py --with-interval")
 
 
 if __name__ == "__main__":

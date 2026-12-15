@@ -8,9 +8,9 @@ _Generated automatically; rerun the scripts to update._
 |---|---|---|---|---|
 | 4-week average (baseline) | 18.4% | 21.8% | 17.7% | 21.0% |
 | Lags + calendar | 17.8% | 21.6% | 17.1% | 18.7% |
-| + events | 17.7% | 21.6% | 17.0% | 18.7% |
-| + weather forecast | 18.0% | 22.2% | 17.2% | 18.4% |
-| + actual weather (upper bound) | 17.9% | 21.6% | 17.2% | 19.0% |
+| + events | 17.7% | 21.5% | 17.0% | 18.6% |
+| + weather forecast | 18.0% | 22.4% | 17.1% | 18.3% |
+| + actual weather (upper bound) | 17.9% | 21.6% | 17.3% | 19.1% |
 
 ## Days per segment
 

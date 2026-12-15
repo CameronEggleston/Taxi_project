@@ -14,7 +14,7 @@ LAG_FEATURES = [
     "lag_24h", "lag_48h", "lag_168h", "lag_336h", "same_hour_mean_4w", "mean_24h_to_48h_ago",
 ]
 # No "month": with about a year of history it memorized how 2023 went month by month, and the
-# backtest was better without it in all 4 months (average WAPE 19.9% vs 20.6%).
+# backtest was better without it in all 4 months (average WAPE 19.8% vs 20.6%).
 BASE_FEATURES = ["zone_cat", "borough", "hour", "dayofweek"] + LAG_FEATURES
 EVENT_FEATURES = [
     "event_marathon", "event_pride_march", "event_st_patricks_parade", "event_halloween_parade",
@@ -85,7 +85,7 @@ def build_feature_table(hourly, zone_lookup, weather_observed, weather_forecast,
 
     # Calendar
     d["hour"] = d["ts"].dt.hour
-    d["dayofweek"] = d["ts"].dt.dayofweek
+    d["dayofweek"] = d["ts"].dt.day_of_week
     d["month"] = d["ts"].dt.month
 
     # Events

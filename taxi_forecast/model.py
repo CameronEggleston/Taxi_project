@@ -13,7 +13,7 @@ def make_model(quantile=None, **overrides):
     zone-hours are near zero. scikit-learn's Poisson boosting then becomes numerically
     unstable (tiny curvature values make leaf updates explode, giving predictions like
     1e+95) and it has no max_delta_step guard like XGBoost. Squared error is stable,
-    fast, and doesn't bias the citywide total. Poisson worked in the starter notebook
+    fast, and doesn't bias the citywide total. Poisson worked in the first notebook
     only because it used the 30 busiest zones.
     """
     params = {**config.GBT_PARAMS, **overrides}

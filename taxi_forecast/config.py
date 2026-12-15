@@ -5,7 +5,7 @@ import pandas as pd
 
 # ---- Paths -------------------------------------------------------------------
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-DATA_DIR = PROJECT_ROOT / "data"              # raw downloads (same folder the starter notebook used)
+DATA_DIR = PROJECT_ROOT / "data"              # raw downloads (same folder notebook 01 uses)
 PROCESSED_DIR = DATA_DIR / "processed"        # hourly counts, feature table, predictions
 MODELS_DIR = PROJECT_ROOT / "models"
 REPORTS_DIR = PROJECT_ROOT / "reports"
@@ -52,7 +52,7 @@ STORMY_SNOW_CM = 1.0
 
 # ---- Model -------------------------------------------------------------------
 GBT_PARAMS = dict(
-    max_iter=1000,   # the starter notebook hit its 1,000-tree cap at learning_rate 0.05
+    max_iter=1000,   # notebook 01 hit its 1,000-tree cap at learning_rate 0.05
     learning_rate=0.1,
     max_leaf_nodes=63,
     early_stopping=True,

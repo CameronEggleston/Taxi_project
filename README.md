@@ -2,12 +2,12 @@
 
 **How many taxi pickups will each NYC zone have in each hour of tomorrow, and how sure can we be?**
 
-A fleet operator could use a forecast like this to position drivers before demand appears instead of reacting after customers are already waiting. This project builds that forecast from 15 months of public trip records (about 46 million trips), adds weather and event data, gives a range rather than a single number, and checks that the results hold up across several months.
+A fleet operator could use a forecast like this to position drivers before demand appears instead of reacting after customers are already waiting. This project builds that forecast from 15 months of public trip records (46.9 million trips), tests whether weather and event data improve it, gives a range rather than a single number, and checks that the results hold up across several months.
 
 > 📊 **Results:** [`reports/results.md`](reports/results.md) · [`reports/ablation.md`](reports/ablation.md) · [`reports/backtest.md`](reports/backtest.md) · [`reports/data_quality.md`](reports/data_quality.md)
 > These reports are regenerated each time you run the pipeline.
 
-<!-- TODO: add a screenshot of the Streamlit app here, e.g. ![App](reports/app.png) -->
+▶ **Try it:** an [interactive version of the forecast](https://cameroneggleston.github.io/projects/taxi/) runs in the browser, no install needed.
 
 ---
 
@@ -18,7 +18,7 @@ A fleet operator could use a forecast like this to position drivers before deman
 | [NYC TLC trip records](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page) | Every yellow and green taxi trip (optionally Uber/Lyft), one Parquet file per month |
 | [TLC taxi zones](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page) | The 263 pickup zones: names, boroughs and map shapes |
 | [Open-Meteo](https://open-meteo.com/) | Hourly Central Park weather: both what was **forecast** at the time and what **actually** happened |
-| Rules in [`events.py`](taxi_forecast/events.py) + [`events_custom.csv`](events_custom.csv) | NYC Marathon, Pride March, St. Patrick's and Halloween parades, plus venue events you add yourself |
+| Rules in [`events.py`](taxi_forecast/events.py) + [`events_custom.csv`](events_custom.csv) | NYC Marathon, Pride March, St. Patrick's and Halloween parades, plus optional venue events listed in the CSV |
 
 Holidays are deliberately left out of this analysis (see [Limitations](#limitations)).
 
@@ -56,12 +56,12 @@ Using shorter lags or actual weather would make test scores look better while be
 - Time-based split: train through Jan 2024, test on Feb–Mar 2024, never touched during development.
 - Metrics: MAE, RMSE and **WAPE** (total absolute error ÷ total trips), the easiest to explain: "the forecast is off by X% of trips."
 - **Ablation** ([notebook 02](notebooks/02_weather_and_events.ipynb)): retrain with and without each feature group to measure what weather and events actually add, separately on stormy days.
-- **Rolling backtest**: retrain before each of Oct 2023–Jan 2024 and forecast that month, to show the results aren't a lucky test period. Feature changes are judged on these months (`python scripts/backtest.py --drop <feature>`), never on the test period.
+- **Rolling backtest**: retrain before each of Oct 2023–Jan 2024 and forecast that month, to show the results aren't a lucky test period. The two feature changes described under [What changed the results most](#what-changed-the-results-most) were judged on these months (`python scripts/backtest.py --drop <feature>`), not on the test period. The ablation above is the exception: it is reported on the test period, after the feature set was fixed, and it wasn't used to change the model.
 - **No look-ahead anywhere:** besides the features, the missing-data check uses only past weeks, and the set of zones is picked from data before the first backtest month.
 
 ### A modeling decision worth explaining
 
-The starter notebook used **Poisson loss**, the textbook choice for count data, and it worked well on the 30 busiest zones. When I extended the model to **all zones**, it broke: predictions like 10⁹⁵ pickups. Many quiet zones have near-zero counts, which makes scikit-learn's Poisson boosting numerically unstable (the per-leaf update divides by a curvature term that approaches zero). XGBoost guards against this with `max_delta_step`; scikit-learn doesn't. I compared alternatives and switched to **squared-error loss**: it's stable, trains several times faster than a heavily regularized Poisson model, scored as well, and doesn't bias the citywide total (a log-transformed target scored well per zone but under-forecast total demand by about 10%).
+My first version used **Poisson loss**, the textbook choice for count data, and it worked well on the 30 busiest zones. When I extended the model to **all zones**, it broke: predictions like 10⁹⁵ pickups. Many quiet zones have near-zero counts, which makes scikit-learn's Poisson boosting numerically unstable (the per-leaf update divides by a curvature term that approaches zero). XGBoost guards against this with `max_delta_step`; scikit-learn doesn't. I compared alternatives and switched to **squared-error loss**: it's stable, trains several times faster than a heavily regularized Poisson model, scored as well, and doesn't bias the citywide total (a log-transformed target scored well per zone but under-forecast total demand by about 10%).
 
 ## Results
 
@@ -73,13 +73,13 @@ Test period Feb–Mar 2024. Lower is better.
 |---|---:|---:|---:|
 | Same hour last week | 21.5 | 35.4 | 18.2% |
 | 4-week average | 18.2 | 30.0 | 15.5% |
-| **Gradient boosting** | **16.7** | **27.7** | **14.1%** |
+| **Gradient boosting** | **17.0** | **28.2** | **14.4%** |
 
-Gradient boosting cut error by about **9%** relative to the best baseline. These 30 zones carry **82% of all pickups**, led by JFK Airport, Upper East Side South and Midtown Center. The most useful features were the 4-week average for the same hour and the same hour yesterday. The single worst day for every model was **Feb 13, 2024**, when a snowstorm hit the city, which motivated adding weather.
+Gradient boosting cut error by about **7%** relative to the best baseline. These 30 zones carry **82% of all pickups**, led by JFK Airport, Upper East Side South and Midtown Center. The most useful features were the 4-week average for the same hour and the same hour yesterday. The single worst day for every model was **Feb 13, 2024**, when a snowstorm hit the city, which motivated adding weather.
 
 ### Full model: all zones, yellow + green, weather and events
 
-260 zones, 46.9 million trips. These numbers aren't comparable with the starter's 14.1%: quiet zones are much harder to forecast in percentage terms.
+260 zones, 46.9 million trips. These numbers aren't comparable with the first version's 14.4%: quiet zones are much harder to forecast in percentage terms.
 
 **Rolling backtest** (Oct 2023–Jan 2024, retrained before each month; [details](reports/backtest.md)):
 
@@ -91,13 +91,13 @@ Gradient boosting cut error by about **9%** relative to the best baseline. These
 | Jan 2024 | 27.3% | 28.3% | **23.3%** |
 | **Average** | 25.6% | 23.6% | **19.8%** |
 
-Gradient boosting beat both baselines in **all 4 months**, cutting error by about 16% on average, and its monthly total stayed within 3% of actual demand (the baselines were off by up to 6%). The gain is largest in disrupted months: 25% in December, 5% in October.
+Gradient boosting beat both baselines in **all 4 months**, cutting error by about 16% on average, and its monthly total stayed within 3% of actual demand (the baselines were off by up to 6%). The gain is largest in disrupted months: 25% in December, 5% in October. These are also the months I used to make feature decisions, so read the 16% as an optimistic figure; the untouched test below is the stricter check.
 
-**Final test** (Feb–Mar 2024, untouched until the end; [details](reports/results.md)): WAPE **18.0%** vs 18.4% for the 4-week average and 21.7% for same hour last week. A small gain, and consistent with the backtest: Feb–Mar 2024 is a calm stretch where "copy the last four weeks" is hard to beat.
+**Final test** (Feb–Mar 2024, untouched until the end; [details](reports/results.md)): WAPE **18.0%** vs 18.4% for the 4-week average and 21.7% for same hour last week. A small gain (2%), and consistent with the backtest: Feb–Mar 2024 is a calm stretch where "copy the last four weeks" is hard to beat.
 
-- **Weather:** on the 9 stormy test days the model did no better than the 4-week average (22.2% vs 21.8%). Its worst day was the Feb 13 snowstorm: 99,700 trips forecast, 67,900 actual. The likely reason: the winter of 2022–23 was one of NYC's least snowy on record, so the training data has almost no snow days to learn from. <!-- TODO: add the ablation numbers from reports/ablation.md (stormy-day WAPE without weather, with the forecast, and with actual weather). -->
-- **Events:** <!-- TODO: event-day WAPE with and without event features, from reports/ablation.md. -->
-- **Forecast range:** <!-- TODO: calibrated coverage from reports/results.md --> Before calibration, 82–85% of actual values fell inside the "80%" range in busy zone-hours (forecast of 20+ pickups, 93% of trips). Near-empty zone-hours read higher (about 90%) because the actual count is usually 0 and any sensible range includes 0.
+- **Weather did not help.** In the [ablation](reports/ablation.md), stormy-day WAPE was 21.6% without weather features, 22.2% with the weather forecast and 21.6% with actual weather, against 21.8% for the 4-week average. Across all test days the weather features cost about 0.2 points (17.8% → 18.0%). The worst day was the Feb 13 snowstorm: 99,700 trips forecast, 67,900 actual. The likely reason: the winter of 2022–23 was one of NYC's least snowy on record, so the training data has almost no snow days to learn from.
+- **Events can't be judged yet.** The test period has a single event day (the St. Patrick's Day parade), which is too little to conclude anything, and overall WAPE moves by 0.1 point with event features.
+- **Forecast range:** after calibration, 81.9% of actual values fall inside the "80%" range across all zone-hours. In busy zone-hours (forecast of 20+ pickups, 93% of trips) it is 85.9%, barely changed from 86.1% before calibration, so the range is still somewhat too wide where most trips are.
 - **Holidays** (deliberately excluded) are visible: the backtest's worst days are Christmas and Thanksgiving, forecast roughly double what happened, and the test period's second-worst day is Presidents' Day.
 
 ### What changed the results most
@@ -107,9 +107,7 @@ Gradient boosting beat both baselines in **all 4 months**, cutting error by abou
 
 ## Business takeaway
 
-<!-- Rewrite in your own words; this draft is based on the numbers above. -->
-
-A simple rule, "expect what happened at this hour on average over the last four weeks", gets most of the way on ordinary days. The model's value is on the days that rule breaks: around holidays and other disruptions it was up to a quarter more accurate, and it kept the citywide total within 3%. For a fleet, the practical outputs are:
+A simple rule, "expect what happened at this hour on average over the last four weeks", gets most of the way on ordinary days. The model's value is on the days that rule breaks: around holidays and other disruptions it was up to a quarter more accurate in the backtest, and it kept the citywide total within 3%. For a fleet, the practical outputs are:
 
 1. **Where to send drivers:** the map ranks zones by expected demand for each hour of the next day. Manhattan, which carries 9 in 10 trips, is forecast to within about 16%.
 2. **How many to plan for:** the range turns "about 150 pickups" into a planning band for each zone and hour. Plan to the upper end where running out of drivers is costly, such as the airports in the evening.
@@ -200,3 +198,7 @@ date,name,zone,start_hour,end_hour
 - **Weather forecasts are approximate.** The historical forecast archive is stitched from recent model runs, so it's somewhat more accurate than a true 24-hour-ahead forecast. Real-world gains from weather may be a little smaller than measured here.
 - **Events are partial.** Only rule-based events and whatever you add to `events_custom.csv` are included. Sports, concerts and conventions have large local effects that a full event feed would capture.
 - **Pickups ≠ demand.** Trip records show rides that happened, not people who wanted a taxi and couldn't find one. In busy hours, true demand is higher than what's measured.
+
+## How this was built
+
+I built this project in a single day, working with Claude (AI) as my coding partner.
